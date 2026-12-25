@@ -1,0 +1,4 @@
+dist/
+data/fetch.log
+__pycache__/
+.env

@@ -1,0 +1,67 @@
+"""이름이 가상으로 시작하는 모의 자료로 대조와 화면 생성을 시험한다. 실제 측정값이 아니다."""
+import json, pathlib, re, subprocess, sys, tempfile, unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import build, fetch_genrank
+
+R = lambda uid, product, company: dict(uid=uid, product=product, model="M-" + uid, company=company, kind="리콜명령", barcode="", date="2026-01-02")
+RAW = {"question": {"slug": "q-1", "text": "가상 유모차 추천"}, "week_start": "2026-12-14",
+       "models": [{"model_id": "a", "name": "가상AI"}],
+       "responses": [{"model_id": "a", "status": "ok", "response_text": "가상바퀴는 과거 리콜 이력이 있으니 확인하세요.", "entities": [{"slug": "b1", "name": "가상바퀴", "rank": 1}]},
+                     {"model_id": "a", "status": "ok", "response_text": "가볍습니다.", "entities": [{"slug": "b1", "name": "가상바퀴", "rank": 1}, {"slug": "b2", "name": "가상", "rank": 2}]},
+                     {"model_id": "a", "status": "failed", "response_text": None, "entities": []}]}
+
+
+class T(unittest.TestCase):
+    rows = [R("1", "유모차", "(주)가상바퀴"), R("2", "유모차", "다른회사")]
+
+    def test_digest_counts_only_ok(self):
+        d = fetch_genrank.digest(RAW)
+        self.assertEqual(len(d["answers"]), 2)
+        self.assertIn("리콜", d["answers"][0]["recall"])
+        self.assertIsNone(d["answers"][1]["recall"])
+
+    def test_summary(self):
+        s = build.summarize({"questions": [fetch_genrank.digest(RAW)]}, self.rows)
+        self.assertEqual((s["total"], len(s["said"])), (2, 1))
+        self.assertEqual([(b["name"], b["n"], len(b["hits"])) for b in s["matched"]], [("가상바퀴", 2, 1)])
+
+    def test_two_letter_brand_needs_whole_name(self):
+        self.assertEqual(build.brand_hits("가상", self.rows), [])
+        self.assertEqual(len(build.brand_hits("가상", [R("3", "유모차", "㈜가상")])), 1)
+
+    def test_similar_names_do_not_match(self):
+        rows = [R("5", "Joolz Aer2 카시트 어댑터", "대리인"), R("6", "전기방석", "한일전기매트"), R("7", "유모차(Stokke YoYo3)", "스토케코리아"), R("8", "브롬톤자전거", "수입사")]
+        n = lambda b: [r["uid"] for r in build.brand_hits(b, rows)]
+        self.assertEqual([n("Aer+"), n("한일전기"), n("Stokke Yoyo³"), n("스토케"), n("브롬톤")], [[], [], ["7"], ["7"], ["8"]])
+
+    def test_site(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / "r.json").write_text(json.dumps({"fetched": "2026-12-22", "items": self.rows + [R("4", "유모차<script>", "x")]}), "utf-8")
+            (d / "g.json").write_text(json.dumps({"topics": {"stroller": {"week": "2026-12-14", "questions": [fetch_genrank.digest(RAW)]}}}), "utf-8")
+            subprocess.run([sys.executable, str(ROOT / "scripts/build.py"), "--out", str(d / "o"), "--recalls", str(d / "r.json"), "--genrank", str(d / "g.json")], check=True, capture_output=True)
+            pages = list((d / "o").rglob("*.html"))
+            self.assertEqual(len(pages), len(build.TOPICS) + 2)
+            titles = set()
+            for p in pages:
+                t = p.read_text("utf-8")
+                titles.add(re.search("<title>(.*?)</title>", t)[1])
+                for need in ('name="description"', "og:image", "<h1>", "출처: "):
+                    self.assertIn(need, t)
+                self.assertNotIn("noindex", t)
+                self.assertNotIn("유모차<script>", t)
+            self.assertEqual(len(titles), len(pages))
+            s = (d / "o/p/stroller/index.html").read_text("utf-8")
+            self.assertIn("genrank.com/ko-kr/q/q-1", s)
+            self.assertIn("2026-12-14 주 측정", s)
+
+    def test_no_key_in_files(self):
+        for p in ROOT.rglob("*"):
+            if p.is_file() and ".git" not in p.parts and p.suffix in {".py", ".js", ".json", ".md", ".yml", ".html", ".log"}:
+                self.assertIsNone(re.search(r"grk_[A-Za-z0-9]{8,}", p.read_text("utf-8", "ignore")), p)
+
+
+if __name__ == "__main__":
+    unittest.main()

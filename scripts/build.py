@@ -2,7 +2,7 @@
 import argparse, html, json, os, pathlib, re, shutil, sys, unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from topics import TOPICS
+from topics import RANKS, TOPICS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = os.environ.get("SITE_URL", "http://localhost:8080").rstrip("/")
@@ -42,6 +42,25 @@ def summarize(topic, rows):
         b["hits"] = brand_hits(b["name"], rows)
     return dict(total=len(ans), said=[(q, a) for q, a in ans if a["recall"]], brands=ranked,
                 matched=[b for b in ranked if b["hits"]])
+
+
+def rank_hit(name, rows):
+    """순위의 이름을 리콜과 맞춘다. '하페 (Hape)'처럼 괄호로 병기한 이름은 따로 맞춘다."""
+    names = [re.sub(r"\s*\(.*?\)", "", name)] + re.findall(r"\(([^)]+)\)", name)
+    hits = sorted({r["uid"]: r for n in names for r in brand_hits(n, rows)}.values(), key=lambda r: r["date"], reverse=True)
+    return dict(n=len(hits), model=(hits[0]["model"] or hits[0]["product"])[:24], date=hits[0]["date"][:7], uid=hits[0]["uid"]) if hits else None
+
+
+def front_data(gen, by):
+    """첫 화면의 답변 카드와 순위. 한 질문이 두 품목에 걸치면 한 번만 넣는다."""
+    qs = list({q["slug"]: q for g in gen.get("topics", {}).values() for q in g["questions"]}.values())
+    models = list(dict.fromkeys(a["model"] for q in qs for a in q["answers"]))
+    answers = [[i, models.index(a["model"]), [b["name"] for b in a["brands"][:3]], a["recall"] or 0] for i, q in enumerate(qs) for a in q["answers"]]
+    idx = {k: i for i, (k, *_) in enumerate(TOPICS)}
+    ranks = [dict(name=name, cat=r["name"], key=r["key"], week=r["week"], recalls=len(by[idx[k]]),
+                  rows=[dict(x, hit=rank_hit(x["name"], by[idx[k]])) for x in r["rows"]])
+             for k, name, _ in RANKS if (r := gen.get("ranks", {}).get(k))]
+    return dict(week=gen.get("week"), models=models, questions=[[q["text"], q["slug"]] for q in qs], answers=answers, ranks=ranks)
 
 
 def page(path, title, desc, body, script=True):

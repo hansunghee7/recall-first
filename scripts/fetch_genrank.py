@@ -6,7 +6,7 @@
 import json, os, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from topics import TOPICS
+from topics import RANKS, TOPICS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "genrank.json"
@@ -67,11 +67,19 @@ def pick_questions(terms):
     return [q["slug"] for q in order[:PER_TOPIC]]
 
 
+def digest_rank(rank, matrix):
+    """순위 상위 5개만, 지난주 순위와 추천한 AI 수를 붙여 남긴다. 순위 전체는 저장하지 않는다."""
+    cells = {r["slug"]: r["cells"] for r in matrix["rows"]}
+    return dict(week=rank["week_start"], name=rank["category"]["name_ko"], key=rank["category"]["key"],
+                rows=[dict(rank=r["rank"], prev=r["previous_rank"], name=r["name"], slug=r["slug"],
+                           ai=[1 if c["mentions"] else 0 for c in cells.get(r["slug"], [])]) for r in rank["rankings"][:5]])
+
+
 def main():
     done = [r for r in call("/runs")["runs"] if r["status"] == "completed" and r["scope"] == "national"]
     week = max(r["week_start"] for r in done)
     old = json.loads(OUT.read_text("utf-8")) if OUT.exists() else dict(topics={})
-    topics = old["topics"]
+    topics, ranks = old["topics"], old.get("ranks", {})
     try:
         for key, _, _, ask in TOPICS:
             if topics.get(key, {}).get("week") == week:
@@ -80,9 +88,13 @@ def main():
             res = call("/questions/results", slugs=",".join(slugs))["results"] if slugs else []
             topics[key] = dict(week=week, slugs=slugs, questions=[digest(r) for r in res])
             print(key, len(res), flush=True)
+        for key, _, cat in RANKS:
+            if ranks.get(key, {}).get("week") != week:
+                ranks[key] = digest_rank(call(f"/categories/{cat}/rankings", limit=5), call(f"/categories/{cat}/matrix", limit=10))
+                print("순위", key, flush=True)
     except QuotaDone:
         print("오늘 한도를 다 썼다. 다음 실행이 이어서 읽는다")
-    OUT.write_text(json.dumps(dict(source="GenRank.com", week=week, topics=topics), ensure_ascii=False, indent=1), "utf-8")
+    OUT.write_text(json.dumps(dict(source="GenRank.com", week=week, topics=topics, ranks=ranks), ensure_ascii=False, indent=1), "utf-8")
 
 
 if __name__ == "__main__":

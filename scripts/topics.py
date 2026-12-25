@@ -18,3 +18,15 @@ TOPICS = [
     ("kitchen", "전기주전자·주방가전", r"주전자|포트|오븐|프라이어|믹서|블렌더|전기밥솥|토스터|전기그릴|커피", ["전기포트", "에어프라이어", "믹서기", "블렌더", "토스터", "밥솥"]),
     ("lamp", "조명·스탠드", r"등기구|조명|스탠드|램프|LED", ["스탠드", "조명"]),
 ]
+
+# GenRank 순위 분류가 품목과 맞는 것만 (품목 키, 화면 이름, GenRank 분류 키). 예: 난로는 캠핑 전체 순위라 넣지 않는다
+RANKS = [
+    ("stroller", "유모차·카시트", "products-baby-strollers"),
+    ("power-bank", "충전기·보조배터리", "products-electronics-power"),
+    ("toy", "장난감", "products-baby-toys"),
+    ("kick-scooter", "킥보드·전기자전거", "products-vehicles-micromobility"),
+    ("massager", "마사지기·안마기", "products-health-massage"),
+    ("baby-carrier", "아기띠·힙시트", "products-baby-carriers"),
+    ("lamp", "조명", "products-home-lighting"),
+    ("kids-furniture", "아기침대·유아 가구", "products-baby-nursery"),
+]

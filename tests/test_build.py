@@ -36,6 +36,21 @@ class T(unittest.TestCase):
         n = lambda b: [r["uid"] for r in build.brand_hits(b, rows)]
         self.assertEqual([n("Aer+"), n("한일전기"), n("Stokke Yoyo³"), n("스토케"), n("브롬톤")], [[], [], ["7"], ["7"], ["8"]])
 
+    def test_rank_hit_reads_both_names(self):
+        self.assertEqual(build.rank_hit("없는말 (가상바퀴)", self.rows)["n"], 1)
+        self.assertEqual(build.rank_hit("가상바퀴 (유모차 브랜드)", self.rows)["model"], "M-1")
+        self.assertIsNone(build.rank_hit("가상바퀴 폭스5", self.rows))
+
+    def test_front_data_counts_shared_question_once(self):
+        q = fetch_genrank.digest(RAW)
+        d = build.front_data({"week": "2026-12-14", "topics": {"stroller": {"questions": [q]}, "car-seat": {"questions": [q]}}}, {})
+        self.assertEqual((len(d["questions"]), len(d["answers"]), sum(1 for a in d["answers"] if a[3])), (1, 2, 1))
+
+    def test_digest_rank_keeps_five(self):
+        rk = {"week_start": "2026-12-14", "category": {"name_ko": "유모차", "key": "c"}, "rankings": [dict(rank=i, previous_rank=None, name=f"n{i}", slug=f"s{i}", score=1) for i in range(1, 9)]}
+        d = fetch_genrank.digest_rank(rk, {"rows": [{"slug": "s1", "cells": [{"mentions": 2}, {"mentions": 0}]}]})
+        self.assertEqual((len(d["rows"]), d["rows"][0]["ai"], d["rows"][1]["ai"]), (5, [1, 0], []))
+
     def test_site(self):
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)

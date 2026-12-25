@@ -22,7 +22,7 @@ jobs:
         env: {GENRANK_API_KEY: "${{ secrets.GENRANK_API_KEY }}"}
       - run: python -m unittest discover tests && node --test tests/*.test.mjs
       - run: python scripts/build.py
-        env: {SITE_URL: "${{ steps.p.outputs.base_url }}"}
+        env: {SITE_URL: "https://simplifier.co.kr/recall-first"}
       - if: github.event_name != 'push'
         run: |
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com

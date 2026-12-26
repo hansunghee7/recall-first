@@ -88,7 +88,7 @@ def main():
             res = call("/questions/results", slugs=",".join(slugs))["results"] if slugs else []
             topics[key] = dict(week=week, slugs=slugs, questions=[digest(r) for r in res])
             print(key, len(res), flush=True)
-        for key, _, cat in RANKS:
+        for key, _, cat, _ in RANKS:
             if ranks.get(key, {}).get("week") != week:
                 ranks[key] = digest_rank(call(f"/categories/{cat}/rankings", limit=5), call(f"/categories/{cat}/matrix", limit=10))
                 print("순위", key, flush=True)

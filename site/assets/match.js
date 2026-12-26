@@ -22,8 +22,8 @@ export function search(rows, query) {
 }
 
 export function sellerNote(query, row) {
-  const ask = '제품 뒷면이나 바닥의 명판(모델명, 제조연월, 인증번호)이 보이게 사진 한 장 부탁드려요.';
-  return row
-    ? `안녕하세요, 구매 전에 여쭤봅니다. ${row[F.model].length > 24 ? query.toUpperCase() : row[F.model]} 모델이 ${row[F.date]}에 리콜 공표된 기록이 있어요. ${ask} 리콜 조치(교환·수리·환불)를 받으셨는지도 알려 주세요.`
-    : `안녕하세요, 구매 전에 여쭤봅니다. ${query ? query + ' 제품의 ' : ''}리콜 여부를 확인하려고 해요. ${ask}`;
+  const ask = '제품 뒷면이나 바닥에 붙은 표(모델명, 제조 시기, 인증번호)가 보이게 사진 한 장 부탁드려요.';
+  if (!row) return `안녕하세요, 사기 전에 여쭤볼 게 있어요. ${query ? query + ' 제품이 ' : ''}리콜된 적이 있는지 확인하고 싶어요. ${ask}`;
+  const model = row[F.model].length > 24 ? query.toUpperCase() : row[F.model];
+  return `안녕하세요, 사기 전에 여쭤볼 게 있어요. ${model} 모델이 ${row[F.date].replaceAll('-', '.')}에 리콜된 기록이 있어요. ${ask} 리콜로 교환이나 수리, 환불을 받으셨는지도 알려 주세요.`;
 }

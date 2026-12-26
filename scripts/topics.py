@@ -19,14 +19,14 @@ TOPICS = [
     ("lamp", "조명·스탠드", r"등기구|조명|스탠드|램프|LED", ["스탠드", "조명"]),
 ]
 
-# GenRank 순위 분류가 품목과 맞는 것만 (품목 키, 화면 이름, GenRank 분류 키). 예: 난로는 캠핑 전체 순위라 넣지 않는다
+# GenRank 순위 분류가 품목과 맞는 것만 (자료 키, 순위 이름, GenRank 분류 키, 함께 보는 리콜 품목). 예: 난로는 캠핑 전체 순위라 넣지 않는다
 RANKS = [
-    ("stroller", "유모차·카시트", "products-baby-strollers"),
-    ("power-bank", "충전기·보조배터리", "products-electronics-power"),
-    ("toy", "장난감", "products-baby-toys"),
-    ("kick-scooter", "킥보드·전기자전거", "products-vehicles-micromobility"),
-    ("massager", "마사지기·안마기", "products-health-massage"),
-    ("baby-carrier", "아기띠·힙시트", "products-baby-carriers"),
-    ("lamp", "조명", "products-home-lighting"),
-    ("kids-furniture", "아기침대·유아 가구", "products-baby-nursery"),
+    ("stroller", "유모차·카시트", "products-baby-strollers", ("stroller", "car-seat")),
+    ("power-bank", "충전기·보조배터리", "products-electronics-power", ("power-bank", "charger")),
+    ("toy", "장난감", "products-baby-toys", ("toy",)),
+    ("kick-scooter", "킥보드·전기자전거", "products-vehicles-micromobility", ("kick-scooter", "bicycle")),
+    ("massager", "마사지기·안마기", "products-health-massage", ("massager",)),
+    ("baby-carrier", "아기띠·힙시트", "products-baby-carriers", ("baby-carrier",)),
+    ("lamp", "조명", "products-home-lighting", ("lamp",)),
+    ("kids-furniture", "아기침대·유아 가구", "products-baby-nursery", ("kids-furniture",)),
 ]

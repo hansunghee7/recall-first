@@ -11,4 +11,4 @@ test('끝자리가 다르면 같은 모델이라 하지 않는다', () => assert
 test('바코드로 찾는다', () => assert.deepEqual(ids('8801234567890', 'exact'), ['3']));
 test('이름으로 찾은 것은 따로 둔다', () => { assert.deepEqual(ids('유모차', 'name'), ['3']); assert.deepEqual(ids('유모차', 'exact'), []); });
 test('없는 모델과 한 글자는 빈 결과다', () => { for (const q of ['ZZ-9999', 'A', '', '--']) assert.deepEqual(search(rows, q), { exact: [], near: [], name: [] }); });
-test('판매자에게 보낼 말은 기록이 있을 때만 리콜을 말한다', () => { assert.match(sellerNote('AB-1200', rows[0]), /2026-01-02에 리콜 공표/); assert.doesNotMatch(sellerNote('ZZ', undefined), /공표된 기록/); });
+test('판매자에게 보낼 말은 기록이 있을 때만 리콜을 말한다', () => { assert.match(sellerNote('AB-1200', rows[0]), /2026\.01\.02에 리콜된 기록/); assert.doesNotMatch(sellerNote('ZZ', undefined), /리콜된 기록/); });

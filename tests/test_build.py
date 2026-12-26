@@ -43,8 +43,24 @@ class T(unittest.TestCase):
 
     def test_front_data_counts_shared_question_once(self):
         q = fetch_genrank.digest(RAW)
-        d = build.front_data({"week": "2026-12-14", "topics": {"stroller": {"questions": [q]}, "car-seat": {"questions": [q]}}}, {})
+        d = build.front_data({"topics": {"stroller": {"questions": [q]}, "car-seat": {"questions": [q]}}})
         self.assertEqual((len(d["questions"]), len(d["answers"]), sum(1 for a in d["answers"] if a[3])), (1, 2, 1))
+
+    def test_said_line_fits_any_week(self):
+        self.assertIn("없었어요", build.said_line(330, 0))
+        self.assertIn("1개만", build.said_line(330, 1))
+        self.assertIn("200개가", build.said_line(330, 200))
+
+    def test_quote_ends_at_recall(self):
+        self.assertEqual(build.quote("KC 마크를 먼저 확인하고, 구입 직전 제품안전정보센터에서 리콜"), "구입 직전 제품안전정보센터에서 리콜")
+        self.assertEqual(build.quote("리콜 확인"), "리콜")
+
+    def test_rank_data_joins_two_topics(self):
+        gen = {"ranks": {"stroller": {"name": "유모차 및 카시트", "week": "2026-12-14", "rows": [{"rank": 1, "prev": None, "name": "가상바퀴", "slug": "x", "ai": [1, 0]}]}}}
+        by = {i: [] for i in range(len(build.TOPICS))}
+        by[5], by[6] = self.rows, [R("9", "카시트", "㈜가상")]
+        r = build.rank_data(gen, by)[0]
+        self.assertEqual((r["recalls"], r["rec_name"], r["rows"][0]["hit"]["n"]), (3, "유모차, 카시트", 1))
 
     def test_digest_rank_keeps_five(self):
         rk = {"week_start": "2026-12-14", "category": {"name_ko": "유모차", "key": "c"}, "rankings": [dict(rank=i, previous_rank=None, name=f"n{i}", slug=f"s{i}", score=1) for i in range(1, 9)]}
@@ -58,19 +74,19 @@ class T(unittest.TestCase):
             (d / "g.json").write_text(json.dumps({"topics": {"stroller": {"week": "2026-12-14", "questions": [fetch_genrank.digest(RAW)]}}}), "utf-8")
             subprocess.run([sys.executable, str(ROOT / "scripts/build.py"), "--out", str(d / "o"), "--recalls", str(d / "r.json"), "--genrank", str(d / "g.json")], check=True, capture_output=True)
             pages = list((d / "o").rglob("*.html"))
-            self.assertEqual(len(pages), len(build.TOPICS) + 2)
+            self.assertEqual(len(pages), len(build.TOPICS) + 3)
             titles = set()
             for p in pages:
                 t = p.read_text("utf-8")
                 titles.add(re.search("<title>(.*?)</title>", t)[1])
-                for need in ('name="description"', "og:image", "<h1>", "출처: "):
+                for need in ('name="description"', "og:image", "<h1", "출처: "):
                     self.assertIn(need, t)
                 self.assertNotIn("noindex", t)
                 self.assertNotIn("유모차<script>", t)
             self.assertEqual(len(titles), len(pages))
             s = (d / "o/p/stroller/index.html").read_text("utf-8")
             self.assertIn("genrank.com/ko-kr/q/q-1", s)
-            self.assertIn("2026-12-14 주 측정", s)
+            self.assertIn("2026.12.14 주 측정", s)
 
     def test_no_key_in_files(self):
         for p in ROOT.rglob("*"):

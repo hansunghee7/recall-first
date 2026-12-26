@@ -63,12 +63,10 @@ def questions(gen):
     return list({q["slug"]: q for g in gen.get("topics", {}).values() for q in g["questions"]}.values())
 
 
-def front_data(gen):
-    """첫 화면에서 뒤집는 답변: [질문 번호, AI 번호, 추천 이름 셋, 리콜을 말한 구절 또는 0]"""
-    qs = questions(gen)
-    models = list(dict.fromkeys(a["model"] for q in qs for a in q["answers"]))
-    return dict(models=models, questions=[q["text"] for q in qs],
-                answers=[[i, models.index(a["model"]), [b["name"] for b in a["brands"][:3]], quote(a["recall"]) if a["recall"] else 0] for i, q in enumerate(qs) for a in q["answers"]])
+def overall(gen):
+    """모든 품목을 합친 답변 수. 두 품목에 걸친 질문은 한 번만 센다."""
+    ans = [a for q in questions(gen) for a in q["answers"]]
+    return dict(total=len(ans), said=sum(1 for a in ans if a["recall"]), models=len({a["model"] for a in ans}))
 
 
 def rank_data(gen, by):
@@ -84,20 +82,16 @@ def rank_data(gen, by):
 
 
 # ── 화면 글과 조각 ──
+APP = "리콜있나"
+# 물음표가 든 꼬리표. 아이콘(site/assets/icon.svg)과 같은 모양이다.
+LOGO = '<svg viewBox="3 14 94 72" aria-hidden="true"><g transform="rotate(-8 50 50)"><path fill="#0f6e56" d="M87 21H36Q33 21 31 23.2L7 47.5Q4.7 50 7 52.5L31 76.8Q33 79 36 79H87Q94 79 94 72V28Q94 21 87 21Z"/><circle fill="#fbfbf9" cx="24" cy="50" r="5"/><path fill="none" stroke="#fbfbf9" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round" d="M51 40a10.5 10 0 1 1 15.5 8.6q-5.5 3.2 -5.5 8.4"/><circle fill="#fbfbf9" cx="61" cy="68.5" r="5.2"/></g></svg>'
 KIND = {"명령에따른리콜": "정부가 명령한 리콜", "권고에따른리콜": "정부가 권고한 리콜", "자발적리콜": "업체가 스스로 한 리콜"}
 day = lambda d: d.replace("-", ".")
 FLAT = "index.html" if os.environ.get("FLAT") else ""  # 폴더 주소를 못 여는 곳에 올릴 때만 파일 이름까지 적는다
-
-
-SHOW = '<meta name="claude:search" content="명판 먼저 앱 화면 시안. 한눈에 보는 첫 화면과 답변을 뒤집는 첫 화면, 순위, 모델명 리콜 확인, 품목별 화면, 자료 설명">' if FLAT else ""
-
-
-def pick(path, root):
-    """시안 비교용 띠. 진짜 앱에는 나오지 않는다."""
-    if not FLAT:
-        return ""
-    on = lambda p: ' aria-current="page"' if p == path else ""
-    return f'<div class="pick2"><a href="{root}easy/index.html"{on("easy/")}>한눈에 보는 첫 화면</a><a href="{root}index.html"{on("")}>뒤집는 첫 화면</a></div>'
+SHOW = '<meta name="claude:search" content="리콜있나 앱 화면 시안. AI가 추천한 브랜드와 국내 리콜 기록을 같이 보는 첫 화면, 모델명 리콜 찾기, 품목별 순위, 자료 설명">' if FLAT else ""
+FIRST = ["stroller", "toy", "lamp", "electric-blanket"]  # 품목 단추에서 앞에 둘 것
+ORDER = sorted(range(len(TOPICS)), key=lambda i: (FIRST + [TOPICS[i][0]]).index(TOPICS[i][0]))
+ICON = {"home": '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 12h8"/>', "result": '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 9h8M8 14h5"/>', "topics": '<path d="M4 6h12M4 12h16M4 18h9"/>'}
 
 
 def link(url, text, cls=""):
@@ -110,145 +104,149 @@ def said_line(total, said):
     return f"추천 답변 {total:,}개 중 {said:,}개만 리콜을 말했어요" if said * 2 < total else f"추천 답변 {total:,}개 중 {said:,}개가 리콜을 말했어요"
 
 
-def page(path, title, desc, body, tail=""):
+def page(path, title, desc, body, week="", tab=""):
     root = "../" * path.count("/") or "./"
     url = f"{SITE}/{path}"
-    here = lambda p: ' aria-current="page"' if p == path else ""
+    tabs = "".join(f'<a href="{root}{to}" data-tab="{k}"{" aria-current=" + chr(34) + "page" + chr(34) if k == tab else ""}><svg viewBox="0 0 24 24" aria-hidden="true">{ICON[k]}</svg>{t}</a>'
+                   for k, to, t in (("home", FLAT, "홈"), ("result", FLAT + "#last", "찾은 결과"), ("topics", "p/" + FLAT, "품목·순위")))
+    src = f"{day(week)} 측정" if week else "자료 설명"
     return f"""<!doctype html>
 <html lang="ko" data-root="{root}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{e(title)}</title><meta name="description" content="{e(desc)}">
 {SHOW}<link rel="canonical" href="{url}"><meta name="theme-color" content="#fbfbf9">
 <meta property="og:type" content="website"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}">
 <meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}/assets/og.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{root}assets/icon.svg"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&amp;family=IBM+Plex+Sans+KR:wght@400;600;700&amp;display=swap"><link rel="stylesheet" href="{root}assets/style.css"></head>
-<body>{pick(path, root)}<header><div class="w"><a class="logo" href="{root}{FLAT}">명판 먼저</a><nav aria-label="메뉴"><a href="{root}p/{FLAT}"{here("p/")}>품목별 보기</a><a href="{root}about/{FLAT}"{here("about/")}>자료 설명</a></nav></div></header>
-<main id="page">{body}</main>
-<main id="result" class="w result" tabindex="-1" hidden></main>
-<footer><div class="w"><p>AI 답변과 순위 출처: {link(GR, "GenRank.com")}<br>리콜 기록 출처: {link("https://www.safetykorea.kr/recall/recallBoard", "국가기술표준원 제품안전정보센터")}</p>
-<p class="dim">AI가 많이 추천했다고 더 좋은 물건이라는 뜻은 아니에요. 리콜 기록은 그 모델에 관한 것이고, 브랜드 전체를 평가한 것이 아니에요.</p></div></footer>
-<script type="module" src="{root}assets/app.js"></script>{tail}</body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&amp;display=swap"><link rel="stylesheet" href="{root}assets/style.css"></head>
+<body><header class="w"><a class="logo" href="{root}{FLAT}">{LOGO}{APP}</a><span class="by">자료: GenRank.com</span><a class="pill" href="{root}about/{FLAT}" aria-label="{src}, 자료 설명 보기">{src} <span aria-hidden="true">›</span></a></header>
+<nav class="tabs" aria-label="메뉴"><div>{tabs}</div></nav>
+<main id="page" class="w">{body}</main>
+<main id="result" class="w" tabindex="-1" hidden></main>
+<footer class="w"><p>AI 답변과 순위 출처: {link(GR, "GenRank.com")}<br>리콜 기록 출처: {link("https://www.safetykorea.kr/recall/recallBoard", "국가기술표준원 제품안전정보센터")}</p>
+<p>AI가 많이 추천했다고 더 좋은 물건이라는 뜻은 아니에요. 리콜 기록은 그 모델에 관한 것이고, 브랜드 전체를 평가한 것이 아니에요.</p></footer>
+<script type="module" src="{root}assets/app.js"></script></body>
 </html>"""
 
 
-FORM = """<form class="box" id="plate" role="search"><label for="model">제품 모델명</label>
+def form(h):
+    return f"""<form class="card dots" id="plate" role="search"><{h}><label for="model">내 물건 모델명으로 리콜 찾기</label></{h}>
+<p class="dim" id="where">제품 뒷면이나 바닥 스티커에 적힌 모델명을 넣어 주세요.</p>
 <input id="model" name="q" placeholder="예: ZP4620" aria-describedby="where err" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
-<p class="err" id="err" role="alert"></p><p class="dim" id="where">제품 뒷면이나 바닥에 붙은 표(명판)에 적혀 있어요.</p>
-<button class="btn">리콜 기록 찾기</button><button type="button" class="text" id="ask">모델명을 몰라요</button></form>"""
+<p class="err" id="err" role="alert"></p><button class="btn">리콜 기록 찾아보기</button><button type="button" class="text" id="ask">모델명을 몰라요</button></form>"""
 
 
-def rank_rows(rows):
+def tag(hit):
+    """이름이 이어진 리콜 기록. 누르면 정부 원문이 열린다."""
+    return link(GOV + hit["uid"], f'모델 리콜 {hit["n"]}건', "tag") if hit else ""
+
+
+def as_hit(rows):
+    r = max(rows, key=lambda r: r["date"]) if rows else None
+    return dict(n=len(rows), model=(r["model"] or r["product"])[:24], date=r["date"], uid=r["uid"]) if r else None
+
+
+def bars(s, k, keep=0):
+    """AI 답변에 많이 나온 이름 k개를 막대로 견준다. keep이 있으면 리콜 기록이 이어진 이름을 그만큼 꼭 넣는다."""
+    must = s["matched"][:keep]
+    top = sorted(must + [b for b in s["brands"] if b not in must][:k - len(must)], key=lambda b: (-b["n"], b["name"]))
+    return '<ul class="bars">' + "".join(
+        f'<li><p class="nm">{e(b["name"])}</p>{tag(as_hit(b["hits"]))}<i><u style="width:{b["n"] / top[0]["n"] * 100:.0f}%"></u></i><span>답변 {b["n"]}개가 추천</span></li>' for b in top) + "</ul>"
+
+
+def mention(s):
+    return f'AI 답변 {s["total"]}개 중 리콜 언급 {len(s["said"])}개'
+
+
+def rank_card(r):
     out = ""
-    for r in rows:
-        on, n, hit = sum(r["ai"]), len(r["ai"]), r["hit"]
-        move = "이번 주 새로 올라왔어요" if r["prev"] is None else "지난주와 같아요" if r["prev"] == r["rank"] else f'지난주 {r["prev"]}위'
-        ai = f"AI {n}곳이 모두 추천" if on == n and n else f"AI {n}곳 중 {on}곳이 추천" if n else ""
-        rec = (f'<p class="hit"><b>리콜 기록 {hit["n"]}건</b> {link(GOV + hit["uid"], f"""{e(hit["model"])}, {day(hit["date"])}""")}</p>') if hit else ""
-        out += (f'<li><span class="n">{r["rank"]}</span><div><p class="nm">{e(r["name"])}</p><p class="dim">'
-                f'<span class="dots" aria-hidden="true">{"".join(f"<i{chr(32)}class=on></i>" if x else "<i></i>" for x in r["ai"])}</span>{ai}, {move}</p>{rec}</div></li>')
-    return f'<ol class="ranks">{out}</ol>'
+    for x in r["rows"]:
+        on, n = sum(x["ai"]), len(x["ai"])
+        move = "이번 주 새로 올라옴" if x["prev"] is None else f'지난주 {x["prev"]}위'
+        ai = f", AI {on}곳이 추천" if n else ""
+        out += (f'<li><b class="no">{x["rank"]}</b><div><p class="nm">{e(x["name"])}</p><p class="dim">{move}{ai}</p></div>'
+                f'<div class="side">{tag(x["hit"])}<span class="ai" aria-hidden="true">{"".join(f"<i{chr(32)}class=on></i>" if v else "<i></i>" for v in x["ai"])}</span></div></li>')
+    return (f'<section class="card"><div class="head"><h2>이번 주 AI 추천 순위</h2><span class="dim">{day(r["week"])} 주</span></div><ol class="ranks">{out}</ol>'
+            f'<p class="dim">GenRank.com {e(r["cat"])} 순위에서 위 다섯 개예요. 점 하나가 AI 한 곳이에요.</p></section>')
 
 
-def rank_panel(r):
-    n = sum(1 for x in r["rows"] if x["hit"])
-    find = f"아래 다섯 중 {n}곳은 리콜 기록이 있어요." if n else "아래 다섯의 이름과 맞는 리콜 기록은 찾지 못했어요."
-    return (f'<p class="lead">{find}</p>{rank_rows(r["rows"])}'
-            f'<p class="dim">같은 품목({e(r["rec_name"])})의 국내 리콜 기록은 모두 {r["recalls"]:,}건이에요. 이름이 다르게 적힌 기록은 놓칠 수 있으니 살 물건은 모델명으로 확인하세요.</p>'
-            f'<p class="dim">GenRank.com {e(r["cat"])} 순위, {day(r["week"])} 주 기준</p>')
+def linked_card(hits):
+    if not hits:
+        return ""
+    li = "".join(f'<li><p class="nm">{e(name)}</p><p class="dim">{e(h["model"])}, {day(h["date"])} 발표</p>{link(GOV + h["uid"], "대상 제조 시기와 조치 보기", "text")}</li>' for name, h in hits)
+    return (f'<section class="card bad"><h2>리콜 기록이 이어진 이름</h2><ul class="list">{li}</ul><p class="dim">특정 모델의 기록이고, 브랜드 전체를 평가한 것이 아니에요.</p></section>')
 
 
 def rec_item(r):
     return (f'<li><p class="nm">{e(r["model"] or "모델명이 적혀 있지 않아요")}</p><p>{e(r["product"])}, {e(r["company"])}</p>'
-            f'<p class="dim">{day(r["date"])} 발표, {e(KIND.get(r["kind"], r["kind"]))}</p>{link(GOV + r["uid"], "대상 제조 시기와 환불 방법 보기", "text")}</li>')
+            f'<p class="dim">{day(r["date"])} 발표, {e(KIND.get(r["kind"], r["kind"]))}</p>{link(GOV + r["uid"], "대상 제조 시기와 조치 보기", "text")}</li>')
 
 
-def topic_page(key, name, rows, g, ranks=()):
-    ai, desc = "", f"{name} 국내 리콜 기록 {len(rows):,}건. 중고로 사기 전에 모델명으로 확인하세요."
+def topic_page(i, by, sums, gen, ranks, week):
+    key, name = TOPICS[i][:2]
+    rows, s = by[i], sums.get(i)
     rank = next((r for r in ranks if key in r["keys"]), None)
-    if g and g["questions"]:
-        s, week = summarize(g, rows), day(g["week"])
-        said = len(s["said"])
-        tags = "".join(f"<i{chr(32)}class=on></i>" if x["recall"] else "<i></i>" for q in g["questions"] for x in q["answers"])
-        qs = "".join(f'<li>{link(f"{GR}/q/" + q["slug"], e(q["text"]))}<p class="dim">AI 답변 {len(q["answers"])}개, 리콜을 말한 답변 {sum(1 for x in q["answers"] if x["recall"])}개</p></li>' for q in g["questions"])
-        quotes = "".join(f'<blockquote><p>"{e(quote(x["recall"]))}…"</p><footer>{e(x["model"])}의 답변</footer></blockquote>' for q, x in s["said"][:3])
-        ai = (f'<section class="band"><div class="w cols"><div><h2>{said_line(s["total"], said)}</h2><p>AI에게 {e(name)} 추천을 부탁하고 받은 답변이에요. 리콜을 따로 묻지 않으면 듣기 어려우니, 사기 전에 직접 확인하세요.</p></div>'
-              f'<div><div class="tags" role="img" aria-label="{said_line(s["total"], said)}">{tags}</div><p class="key dim"><i class="on"></i>리콜을 말한 답변 {said}개 <i></i>말하지 않은 답변 {s["total"] - said}개</p>{quotes}'
-              f'<details><summary>AI에게 물은 질문 {len(g["questions"])}개 보기</summary><ul class="list">{qs}</ul></details><p class="dim">GenRank.com {week} 주 측정</p></div></div></section>')
-        desc = f"{name} {said_line(s['total'], said)}. 국내 리콜 기록은 {len(rows):,}건이에요. {week} 주 측정."
-        if not rank and s["brands"]:
-            top = "".join(f'<li><span class="n">{i}</span><div><p class="nm">{e(b["name"])}</p><p class="dim">답변 {s["total"]}개 중 {b["n"]}개가 추천</p>'
-                          + (f'<p class="hit"><b>리콜 기록 {len(b["hits"])}건</b> {link(GOV + b["hits"][0]["uid"], e((b["hits"][0]["model"] or b["hits"][0]["product"])[:24]) + ", " + day(b["hits"][0]["date"]))}</p>' if b["hits"] else "") + '</div></li>' for i, b in enumerate(s["brands"][:5], 1))
-            ai += f'<section class="sec"><div class="w cols"><div><h2>AI가 많이 추천한 이름이에요</h2><p>추천받은 이름에 리콜 기록이 있으면 함께 보여 드려요.</p></div><div><ol class="ranks">{top}</ol><p class="dim">GenRank.com의 답변을 명판 먼저가 세었어요. GenRank.com이 발표한 순위가 아니에요.</p></div></div></section>'
+    chips = "".join(f'<a href="../{TOPICS[j][0]}/{FLAT}"{" aria-current=" + chr(34) + "page" + chr(34) if j == i else ""}>{e(TOPICS[j][1])} {len(by[j]):,}</a>' for j in ORDER)
+    head = f'<h1>중고 {e(name)}, <br>리콜 기록도 같이 봐요</h1><nav class="chips" aria-label="다른 품목 보기">{chips}</nav>'
+    wide = f', {e(", ".join(t[1] for t in TOPICS if t[0] in rank["keys"] and t[0] != key))}까지 합치면 {rank["recalls"]:,}건' if rank and len(rank["keys"]) > 1 else ""
+    recent = (f'<section class="card"><h2>최근에 리콜된 {e(name)}</h2><p class="dim">같은 모델이라도 만든 시기에 따라 대상이 아닐 수 있어요.</p><ul class="list">{"".join(map(rec_item, rows[:3]))}</ul>'
+              + (f'<details><summary>리콜 기록 {len(rows[3:20])}건 더 보기</summary><ul class="list">{"".join(map(rec_item, rows[3:20]))}</ul></details>' if len(rows) > 3 else "") + "</section>")
+    find = lambda cls: f'<a class="btn {cls}" href="../../{FLAT}#find">살 물건 모델명으로 찾기</a>'
+    if not s:
+        body = (f'{head}<div class="cols"><div><section class="card green dots"><p>국내 {e(name)} 리콜 기록</p><p class="big">{len(rows):,}건</p><hr><p>AI에게 {e(name)} 추천을 물은 답변은 아직 GenRank.com에 없어요.</p></section>{find("")}</div><div>{recent}</div></div>')
+        return page(f"p/{key}/", f"중고 {name} 리콜 확인 | {APP}", f"{name} 국내 리콜 기록 {len(rows):,}건. 중고로 사기 전에 모델명으로 확인하세요.", body, week, "topics")
+    g = gen["topics"][key]
+    said = len(s["said"])
+    quotes = "".join(f'<blockquote><p>"{e(quote(x["recall"]))}…"</p><footer>{e(x["model"])}의 답변</footer></blockquote>' for q, x in s["said"][:3])
+    qs = "".join(f'<li>{link(f"{GR}/q/" + q["slug"], e(q["text"]), "text")}<p class="dim">AI 답변 {len(q["answers"])}개, 리콜 언급 {sum(1 for x in q["answers"] if x["recall"])}개</p></li>' for q in g["questions"])
+    green = (f'<section class="card green dots"><p>AI에게 {e(name)} 추천을 물었어요</p><p class="big">AI 답변 {s["total"]}개 중 리콜 언급 <b>{said}개</b></p>{quotes}<hr><p>국내 리콜 기록은 {e(name)} {len(rows):,}건{wide}이에요.</p></section>')
     if rank:
-        ai += f'<section class="sec"><div class="w cols"><div><h2>이번 주 AI가 많이 추천한 {e(rank["name"])}예요</h2><p>추천받은 이름에 리콜 기록이 있으면 함께 보여 드려요.</p></div><div>{rank_panel(rank)}</div></div></section>'
-    more = f'<details><summary>리콜 기록 {len(rows[5:20])}건 더 보기</summary><ul class="list">{"".join(map(rec_item, rows[5:20]))}</ul></details>' if len(rows) > 5 else ""
-    body = (f'<section class="w cols top"><div><h1>중고 {e(name)}, 사기 전에 모델명으로 확인하세요</h1><p class="sub">국내 {e(name)} 리콜 기록 {len(rows):,}건에서 찾아 드려요.</p></div>{FORM}</section>{ai}'
-            f'<section class="{"band" if ai else "sec"}"><div class="w cols"><div><h2>최근에 리콜된 {e(name)}예요</h2><p>같은 모델이라도 만든 시기에 따라 대상이 아닐 수 있어요.</p></div><div><ul class="list">{"".join(map(rec_item, rows[:5]))}</ul>{more}</div></div></section>')
-    return page(f"p/{key}/", f"중고 {name} 리콜 확인 | 명판 먼저", desc, body), desc
+        main_card, hits = rank_card(rank), [(x["name"], x["hit"]) for x in rank["rows"] if x["hit"]]
+    elif s["brands"]:
+        main_card = f'<section class="card"><h2>AI 답변에 많이 나온 이름</h2>{bars(s, 5)}<p class="dim">GenRank.com의 답변을 {APP}가 세었어요. GenRank.com이 발표한 순위가 아니에요.</p></section>'
+        hits = [(b["name"], as_hit(b["hits"])) for b in s["brands"][:5] if b["hits"]]
+    else:
+        main_card, hits = "", []
+    src = (f'<details class="card"><summary>AI에게 물은 질문 {len(g["questions"])}개 보기</summary><p class="dim">질문을 누르면 GenRank.com에서 AI별 답변을 볼 수 있어요. {day(g["week"])} 주 측정이에요.</p><ul class="list">{qs}</ul></details>')
+    body = f'{head}<div class="cols"><div>{green}{main_card}{src}</div><div>{linked_card(hits)}{find("")}{recent}</div></div>'
+    return page(f"p/{key}/", f"중고 {name} 리콜 확인 | {APP}", f"{name} {said_line(s['total'], said)}. 국내 리콜 기록은 {len(rows):,}건이에요. {day(g['week'])} 주 측정.", body, week, "topics")
 
 
-def topics_page(by, gen):
-    li = ""
-    for i, (k, n, *_) in enumerate(TOPICS):
-        g = gen.get("topics", {}).get(k)
-        xs = [a for q in g["questions"] for a in q["answers"]] if g else []
-        ai = f'AI 추천 답변 {len(xs)}개 중 리콜 언급 {sum(1 for a in xs if a["recall"])}개' if xs else "AI 추천 답변은 아직 없어요"
-        li += f'<li><a href="{k}/{FLAT}"><b>{e(n)}</b><span>리콜 기록 {len(by[i]):,}건</span><small>{ai}</small></a></li>'
-    return page("p/", "품목별 리콜 기록 | 명판 먼저", "유모차, 보조배터리, 전기요 등 17개 품목의 국내 리콜 기록과 AI 추천을 함께 볼 수 있어요.",
-                f'<section class="w top"><h1>어떤 물건을 사려고 하세요?</h1><p class="sub">품목을 고르면 최근 리콜된 모델과 AI가 추천한 이름을 함께 볼 수 있어요.</p><ul class="topics">{li}</ul></section>')
+def topics_page(by, sums, week):
+    li = "".join(f'<li><a href="{TOPICS[i][0]}/{FLAT}"><b>{e(TOPICS[i][1])}</b><span>리콜 {len(by[i]):,}건</span><small>{mention(sums[i]) if i in sums else "AI 추천 답변은 아직 없어요"}</small></a></li>' for i in ORDER)
+    return page("p/", f"품목별 AI 추천과 리콜 기록 | {APP}", f"유모차, 보조배터리, 전기요 등 {len(TOPICS)}개 품목의 국내 리콜 기록과 AI 추천을 함께 볼 수 있어요.",
+                f'<h1>어떤 물건을 사려고 하세요?</h1><p class="sub">품목을 고르면 AI가 추천한 이름과 최근 리콜된 모델을 같이 볼 수 있어요.</p><ul class="topics">{li}</ul>', week, "topics")
 
 
 def about_page(total, fetched, week):
     qa = [("AI 답변은 어디서 왔나요?", f'{link(GR, "GenRank.com")}이 매주 여러 AI에게 같은 질문을 하고 모은 답변이에요. 지금 화면은 {day(week)} 주에 모은 답변이에요.' if week else "이번 주 AI 답변은 아직 읽어 오지 못했어요."),
-          ("추천 순위는 누가 매겼나요?", "GenRank.com이 매긴 주간 순위에서 품목마다 위 다섯 개만 보여 드려요. GenRank.com 순위에 없는 품목은 명판 먼저가 추천 횟수를 세었고, 그 화면에 따로 적어 두었어요."),
-          ("리콜을 말한 답변은 어떻게 세었나요?", '답변에 "리콜", "자발적 회수", "결함 보상" 중 하나라도 있으면 리콜을 말한 답변으로 세었어요. 명판 먼저가 센 숫자이고 GenRank.com의 발표가 아니에요.'),
+          ("추천 순위는 누가 매겼나요?", f"GenRank.com이 매긴 주간 순위에서 품목마다 위 다섯 개만 보여 드려요. GenRank.com 순위에 없는 품목은 {APP}가 추천 횟수를 세었고, 그 화면에 따로 적어 두었어요."),
+          ("리콜을 말한 답변은 어떻게 세었나요?", f'답변에 "리콜", "자발적 회수", "결함 보상" 중 하나라도 있으면 리콜을 말한 답변으로 세었어요. {APP}가 센 숫자이고 GenRank.com의 발표가 아니에요.'),
           ("리콜 기록은 어디서 왔나요?", f'국가기술표준원 제품안전정보센터의 국내 리콜 기록 {total:,}건이에요. {day(fetched)}에 읽어 왔어요. 자동차, 식품, 의약품, 화장품은 들어 있지 않아요. {link("https://www.data.go.kr/data/15116894/openapi.do", "공공데이터포털에서 이용 조건 보기")}'),
           ("추천받은 이름과 리콜 기록은 어떻게 이었나요?", "같은 품목의 리콜 기록에 그 이름이 그대로 적혀 있을 때만 이었어요. 수입사 이름으로 적힌 기록은 놓칠 수 있어요."),
           ("이 화면으로 알 수 없는 것도 있나요?", "그 물건이 이미 수리나 교환을 받았는지는 알 수 없어요. 그래서 판매자에게 물어볼 말을 함께 만들어 드려요."),
-          ("내가 넣은 모델명은 저장되나요?", "아니요. 모델명은 서버로 보내지 않고, 지금 쓰는 기기 안에서만 찾아요.")]
-    return page("about/", "자료 설명 | 명판 먼저", "명판 먼저의 AI 답변, 추천 순위, 리콜 기록이 어디서 왔고 어떻게 세었는지 알려 드려요.",
-                '<section class="w cols top"><div><h1>숫자가 어디서 왔는지 알려 드려요</h1><p class="sub">AI 답변과 리콜 기록의 출처, 세는 방법, 알 수 없는 것을 적었어요.</p></div><div class="qa">'
-                + "".join(f"<section><h2>{q}</h2><p>{a}</p></section>" for q, a in qa) + "</div></section>")
+          ("내가 넣은 모델명은 저장되나요?", "서버로 보내지 않고, 지금 쓰는 기기 안에서만 찾아요. 마지막에 찾은 모델명은 이 창을 닫으면 지워져요.")]
+    return page("about/", f"자료 설명 | {APP}", f"{APP}의 AI 답변, 추천 순위, 리콜 기록이 어디서 왔고 어떻게 세었는지 알려 드려요.",
+                '<h1>숫자가 어디서 왔는지 알려 드려요</h1><p class="sub">AI 답변과 리콜 기록의 출처, 세는 방법, 알 수 없는 것을 적었어요.</p><div class="qa">'
+                + "".join(f'<section class="card"><h2>{q}</h2><p>{a}</p></section>' for q, a in qa) + "</div>", week)
 
 
-def easy_page(gen, ranks, n_rec):
-    """오이 안: 누르지 않아도 숫자와 추천 순위, 리콜 기록이 바로 보이는 첫 화면"""
-    d = front_data(gen)
-    total, said = len(d["answers"]), sum(1 for a in d["answers"] if a[3])
-    chips = "".join(f'<button type="button" aria-pressed="{"false" if i else "true"}" data-i="{i}">{e(r["name"])}</button>' for i, r in enumerate(ranks))
-    panels = "".join(f'<div class="panel"{" hidden" if i else ""}>{rank_panel(r)}</div>' for i, r in enumerate(ranks))
-    body = f"""<section class="w cols top easy"><div><h1>AI가 추천한 브랜드, 리콜 기록도 같이 보세요</h1>
-<div class="board" role="img" aria-label="{said_line(total, said)}"><p><span>AI 추천 답변</span><b>{total:,}개</b></p><p class="r"><span>리콜을 말한 답변</span><b>{said:,}개</b></p><i><u style="width:{max(1.5, said / total * 100):.1f}%"></u></i></div>
-<p class="sub">GenRank.com이 AI {len(d["models"])}곳에 추천을 부탁하고 모은 답변이에요. AI가 말하지 않은 리콜 기록을 추천 순위 옆에 붙였어요.</p></div>
-<div id="rank"><h2>무엇을 사려고 하세요?</h2><div class="chips" id="chips" role="group" aria-label="품목 고르기">{chips}</div><div class="box" id="panels">{panels}</div></div></section>
-<section class="band" id="check"><div class="w cols"><div><h2>살 물건의 모델명으로 리콜 기록을 찾아보세요</h2><p>국내 리콜 기록 {n_rec:,}건에서 찾고, 판매자에게 물어볼 말까지 만들어 드려요.</p></div><div>{FORM}<a class="text" href="../p/{FLAT}">품목별로 최근 리콜 보기</a></div></div></section>"""
-    return page("easy/", "명판 먼저: 중고로 사기 전 리콜 확인", said_line(total, said), body)
-
-
-def front_page(gen, ranks, n_rec):
-    d = front_data(gen)
-    total, said = len(d["answers"]), sum(1 for a in d["answers"] if a[3])
-    week = day(gen.get("week") or "")
-    check = f'<section class="{"sec" if ranks else "top"}" id="check"><div class="w cols"><div>{"<h2>" if total else "<h1>"}살 물건의 모델명으로 리콜 기록을 찾아보세요{"</h2>" if total else "</h1>"}<p>국내 리콜 기록 {n_rec:,}건에서 찾고, 판매자에게 물어볼 말까지 만들어 드려요.</p></div><div>{FORM}<a class="text" href="p/{FLAT}">품목별로 최근 리콜 보기</a></div></div></section>'
-    hero, tail, rank = "", "", ""
-    if total:
-        first = ranks[0] if ranks else None
-        top = "".join(f'<li><b>{r["rank"]}</b>{e(r["name"])}<span>AI {sum(r["ai"])}곳이 추천</span></li>' for r in first["rows"][:3]) if first else ""
-        top3 = f'<div class="top3" id="top3"><div class="t"><h2>AI가 이번 주 많이 추천한 {e(first["name"])}</h2><a class="text" href="#rank">순위 더 보기</a></div><ol>{top}</ol></div>' if first else ""
-        won = said_line(total, said)
-        hero = f"""<section class="w hero" id="hero" data-won="{won}">
-<div><h1 id="h">중고로 사기 전, AI가 리콜도 알려 줄까요?</h1><p id="sub">GenRank.com이 모은 AI 추천 답변 {total:,}개예요. 눌러서 리콜을 말한 답변을 찾아보세요.</p></div>
-<div class="stage"><div class="wall" id="wall" role="img" aria-label="AI {len(d["models"])}곳의 추천 답변 {total:,}개. 아래 버튼으로도 볼 수 있어요."></div>{top3}</div>
-<div class="hang"><div class="tag" id="tag"><p class="who"></p><p class="q"></p><p class="pick"></p><div class="foot"><span aria-live="polite"></span><button type="button" class="next" id="next">다른 답변 보기</button></div></div></div>
-<button type="button" class="btn" id="all">답변 {total:,}개 모두 뒤집기</button><canvas id="fx" aria-hidden="true"></canvas></section>"""
-        tail = f'<script type="application/json" id="d">{json.dumps(d, ensure_ascii=False, separators=(",", ":")).replace("</", chr(92).join(["<", "/"]))}</script><script type="module" src="./assets/front.js"></script>'
-    if ranks:
-        chips = "".join(f'<button type="button" aria-pressed="{"false" if i else "true"}" data-i="{i}">{e(r["name"])}</button>' for i, r in enumerate(ranks))
-        panels = "".join(f'<div class="panel"{" hidden" if i else ""}>{rank_panel(r)}</div>' for i, r in enumerate(ranks))
-        rank = f'<section class="band" id="rank"><div class="w cols"><div><h2>추천받은 물건에 리콜 기록이 있는지 보세요</h2><p>GenRank.com이 AI {len(d["models"])}곳에 매주 물어 매긴 추천 순위예요. 같은 이름의 국내 리콜 기록을 옆에 붙였어요.</p><div class="chips" id="chips" role="group" aria-label="품목 고르기">{chips}</div></div><div id="panels">{panels}<a class="btn line" href="#check">살 물건을 모델명으로 확인하기</a></div></div></section>'
-    desc = f"AI {said_line(total, said)}. 중고로 살 물건의 모델명을 넣으면 국내 리콜 기록 {n_rec:,}건에서 찾아 드려요." if total else f"중고로 살 물건의 모델명을 넣으면 국내 리콜 기록 {n_rec:,}건에서 찾아 드려요."
-    return page("", "명판 먼저: 중고로 사기 전 리콜 확인", desc, hero + rank + check, tail)
+def front_page(gen, by, sums, n_rec, week):
+    d = overall(gen)
+    total, said = d["total"], d["said"]
+    if not total:
+        return page("", f"{APP}: 중고로 사기 전 리콜 확인", f"중고로 살 물건의 모델명을 넣으면 국내 리콜 기록 {n_rec:,}건에서 찾아 드려요.", f'<div class="one">{form("h1")}<a class="btn line" href="p/{FLAT}">품목별 리콜 기록 보기</a></div>', week, "home")
+    pct = said / total * 100
+    few = f'{"단 " if pct < 5 and said else ""}{said:,}개 ({pct:.1f}%)'
+    hero = f"""<section class="card green dots hero"><p>GenRank.com이 AI {d["models"]}곳에 추천을 물었어요</p><h1>AI가 추천한 브랜드, <br>리콜 기록도 같이 봐요</h1>
+<div class="score"><p><span>AI 추천 답변</span><b>{total:,}</b>개</p><p class="r"><span>리콜을 말한 답변</span><b>{said:,}</b>개</p><div role="img" aria-label="{said_line(total, said)}"><em>{few}</em><i><u style="width:{pct:.2f}%"></u></i></div></div></section>"""
+    show = [i for i in ORDER if i in sums and sums[i]["brands"]]
+    chips = "".join(f'<button type="button" aria-pressed="{"false" if n else "true"}" data-i="{n}">{e(TOPICS[i][1])} {len(by[i]):,}</button>' for n, i in enumerate(show))
+    panels = "".join(f'<div class="card panel"{" hidden" if n else ""}><div class="head"><h3>{e(TOPICS[i][1])} 추천 답변</h3><span class="red">{mention(sums[i])}</span></div>{bars(sums[i], 3, 2)}<p class="dim">추천이 많은 이름과 리콜 기록이 있는 이름을 골랐어요.</p><a class="text" href="p/{TOPICS[i][0]}/{FLAT}">{e(TOPICS[i][1])} 추천과 리콜 더 보기</a></div>' for n, i in enumerate(show))
+    body = f"""<div class="cols"><div>{hero}{form("h2")}</div>
+<section id="by"><div class="head"><h2>품목별 AI 추천과 리콜 기록</h2><span class="dim">숫자는 리콜 건수</span></div><div class="chips" id="chips" role="group" aria-label="품목 고르기">{chips}</div>{panels}
+<p class="dim">GenRank.com이 AI {d["models"]}곳에 물어 모은 답변 {total:,}개와 국내 리콜 기록 {n_rec:,}건을 맞춰 봤어요.</p></section></div>"""
+    return page("", f"{APP}: 중고로 사기 전 리콜 확인", f"AI {said_line(total, said)}. 중고로 살 물건의 모델명을 넣으면 국내 리콜 기록 {n_rec:,}건에서 찾아 드려요.", body, week, "home")
 
 
 def main():
@@ -281,15 +279,15 @@ def main():
 
     ranks = rank_data(gen, by)
     paths = ["", "p/", "about/"]
-    for i, (key, name, _, _) in enumerate(TOPICS):
-        write(f"p/{key}/index.html", topic_page(key, name, by[i], gt.get(key), ranks)[0])
+    week = gen.get("week") or max((g["week"] for g in gt.values()), default="")
+    sums = {i: summarize(gt[k], by[i]) for i, (k, *_) in enumerate(TOPICS) if gt.get(k, {}).get("questions")}
+    for i, (key, *_) in enumerate(TOPICS):
+        write(f"p/{key}/index.html", topic_page(i, by, sums, gen, ranks, week))
         paths.append(f"p/{key}/")
-    total = sum(len(q["answers"]) for q in questions(gen))
-    write("index.html", front_page(gen, ranks, len(rows)))
-    if FLAT:  # 시안 비교용
-        write("easy/index.html", easy_page(gen, ranks, len(rows)))
-    write("p/index.html", topics_page(by, gen))
-    write("about/index.html", about_page(len(rows), rec["fetched"], gen.get("week") or max((g["week"] for g in gt.values()), default="")))
+    total = overall(gen)["total"]
+    write("index.html", front_page(gen, by, sums, len(rows), week))
+    write("p/index.html", topics_page(by, sums, week))
+    write("about/index.html", about_page(len(rows), rec["fetched"], week))
     write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{SITE}/{p}</loc><lastmod>{rec['fetched']}</lastmod></url>" for p in paths) + "</urlset>")
     write("robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")
     print(f"화면 {len(paths)}개, 리콜 {len(rows)}건, 품목에 묶인 {len(rows)-len(by[-1])}건, AI 답변 {total}개")

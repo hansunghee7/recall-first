@@ -41,10 +41,10 @@ class T(unittest.TestCase):
         self.assertEqual(build.rank_hit("가상바퀴 (유모차 브랜드)", self.rows)["model"], "M-1")
         self.assertIsNone(build.rank_hit("가상바퀴 폭스5", self.rows))
 
-    def test_front_data_counts_shared_question_once(self):
+    def test_overall_counts_shared_question_once(self):
         q = fetch_genrank.digest(RAW)
-        d = build.front_data({"topics": {"stroller": {"questions": [q]}, "car-seat": {"questions": [q]}}})
-        self.assertEqual((len(d["questions"]), len(d["answers"]), sum(1 for a in d["answers"] if a[3])), (1, 2, 1))
+        d = build.overall({"topics": {"stroller": {"questions": [q]}, "car-seat": {"questions": [q]}}})
+        self.assertEqual((d["total"], d["said"], d["models"]), (2, 1, 1))
 
     def test_said_line_fits_any_week(self):
         self.assertIn("없었어요", build.said_line(330, 0))

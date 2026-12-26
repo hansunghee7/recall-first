@@ -129,11 +129,17 @@ def page(path, title, desc, body, week="", tab=""):
 </html>"""
 
 
+# 처음 온 사람이 눌러 볼 모델. 시험이 실제 리콜 기록에 있는지 확인한다
+TRY = [("ZP4620", "마사지건"), ("GS-ML-1", "유모차"), ("PBP-100", "보조배터리")]
+
+
 def form(h):
+    tries = "".join(f'<button type="button" data-q="{q}"><b>{q}</b>{n}</button>' for q, n in TRY)
     return f"""<form class="card dots" id="plate" role="search"><{h}><label for="model">내 물건 모델명으로 리콜 찾기</label></{h}>
 <p class="dim" id="where">제품 뒷면이나 바닥 스티커에 적힌 모델명을 넣어 주세요.</p>
 <input id="model" name="q" placeholder="예: ZP4620" aria-describedby="where err" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
-<p class="err" id="err" role="alert"></p><button class="btn">리콜 기록 찾아보기</button><button type="button" class="text" id="ask">모델명을 몰라요</button></form>"""
+<p class="err" id="err" role="alert"></p><button class="btn">리콜 기록 찾아보기</button><button type="button" class="text" id="ask">모델명을 몰라요</button>
+<div id="tries"><p class="dim">기록이 있는 모델로 먼저 해 보세요</p><div class="tries">{tries}</div><p class="dim">자동차, 식품, 의약품, 화장품 리콜은 들어 있지 않아요.</p></div></form>"""
 
 
 def tag(hit):
@@ -238,11 +244,11 @@ def front_page(gen, by, sums, n_rec, week):
         return page("", f"{APP}: 중고로 사기 전 리콜 확인", f"중고로 살 물건의 모델명을 넣으면 국내 리콜 기록 {n_rec:,}건에서 찾아 드려요.", f'<div class="one">{form("h1")}<a class="btn line" href="p/{FLAT}">품목별 리콜 기록 보기</a></div>', week, "home")
     pct = said / total * 100
     few = f'{"단 " if pct < 5 and said else ""}{said:,}개 ({pct:.1f}%)'
-    hero = f"""<section class="card green dots hero"><p>GenRank.com이 AI {d["models"]}곳에 추천을 물었어요</p><h1>AI가 추천한 브랜드, <br>리콜 기록도 같이 봐요</h1>
+    hero = f"""<section class="card green dots hero"><p>GenRank.com은 AI {d["models"]}곳이 무엇을 추천하는지 매주 재는 곳이에요</p><h1>AI가 추천한 브랜드, <br>리콜 기록도 같이 봐요</h1>
 <div class="score"><p><span>AI 추천 답변</span><b>{total:,}</b>개</p><p class="r"><span>리콜을 말한 답변</span><b>{said:,}</b>개</p><div role="img" aria-label="{said_line(total, said)}"><em>{few}</em><i><u style="width:{pct:.2f}%"></u></i></div></div></section>"""
     show = [i for i in ORDER if i in sums and sums[i]["brands"]]
     chips = "".join(f'<button type="button" aria-pressed="{"false" if n else "true"}" data-i="{n}">{e(TOPICS[i][1])} {len(by[i]):,}</button>' for n, i in enumerate(show))
-    panels = "".join(f'<div class="card panel"{" hidden" if n else ""}><div class="head"><h3>{e(TOPICS[i][1])} 추천 답변</h3><span class="red">{mention(sums[i])}</span></div>{bars(sums[i], 3, 2)}<p class="dim">추천이 많은 이름과 리콜 기록이 있는 이름을 골랐어요.</p><a class="text" href="p/{TOPICS[i][0]}/{FLAT}">{e(TOPICS[i][1])} 추천과 리콜 더 보기</a></div>' for n, i in enumerate(show))
+    panels = "".join(f'<div class="card panel"{" hidden" if n else ""}><div class="head"><h3>{e(TOPICS[i][1])} 추천 답변</h3><span class="red">{mention(sums[i])}</span></div>{bars(sums[i], 3, 2)}<p class="dim">질문 {len(gen["topics"][TOPICS[i][0]]["questions"])}개(답변 {sums[i]["total"]}개)에서 자주 나온 이름과 특정 모델의 리콜 기록을 함께 모았어요. 브랜드 전체 평가는 아니에요.</p><a class="text" href="p/{TOPICS[i][0]}/{FLAT}">{e(TOPICS[i][1])} 추천과 리콜 더 보기</a></div>' for n, i in enumerate(show))
     body = f"""<div class="cols"><div>{hero}{form("h2")}</div>
 <section id="by"><div class="head"><h2>품목별 AI 추천과 리콜 기록</h2><span class="dim">숫자는 리콜 건수</span></div><div class="chips" id="chips" role="group" aria-label="품목 고르기">{chips}</div>{panels}
 <p class="dim">GenRank.com이 AI {d["models"]}곳에 물어 모은 답변 {total:,}개와 국내 리콜 기록 {n_rec:,}건을 맞춰 봤어요.</p></section></div>"""

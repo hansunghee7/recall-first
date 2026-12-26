@@ -1,5 +1,5 @@
 // 모델명 찾기와 결과 화면. 모든 화면이 같은 찾기 칸과 같은 결과 화면을 쓴다.
-import { search, sellerNote, norm } from './match.js';
+import { search, sellerNote, norm, isCar, topicOf } from './match.js';
 const $ = s => document.querySelector(s);
 const page = $('#page'), out = $('#result'), form = $('#plate');
 const root = document.documentElement.dataset.root;
@@ -90,6 +90,10 @@ function byTopic() {
     el('a', { class: 'text', href: `${root}p/${flat}` }, '품목 모두 보기'));
 }
 
+/* 처음 써 보는 사람이 바로 결과를 볼 수 있게 기록이 있는 모델을 보여 준다 */
+const tries = () => card('', el('h2', {}, '기록이 있는 모델로 먼저 해 보세요'), el('p', { class: 'dim' }, '누르면 실제 리콜 기록이 나와요.'),
+  el('div', { class: 'tries' }, ...[...document.querySelectorAll('#tries button')].map(b => el('button', { type: 'button', onclick: () => go(b.dataset.q) }, ...[...b.childNodes].map(n => n.cloneNode(true))))));
+
 function again(q, main) {
   const input = el('input', { id: 'again', value: q, placeholder: '예: ZP4620', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': '모델명', 'aria-describedby': 'err2' });
   const err = el('p', { class: 'err', id: 'err2', role: 'alert' });
@@ -126,11 +130,18 @@ async function run(q) {
   const from = el('p', { class: 'dim' }, `국내 리콜 기록 ${data.rows.length.toLocaleString()}건에서 찾았어요. ${day(data.fetched)}에 읽어 온 기록이에요.`);
   const top = [again(q)], title = `${q} 리콜 확인`;
   const lead = (mark, h, ...p) => card('dots', el('span', { class: 'mark plain' }, mark), el('h1', {}, h), ...p.map(t => el('p', {}, t)));
+  const scope = '리콜있나에는 전기용품, 생활용품, 어린이용품의 리콜 기록만 있어요.';
+  const ti = topicOf(data.topics, q);
+  if (ti >= 0) {
+    const [key, name] = data.topics[ti], n = data.rows.filter(r => r[7] === ti).length;
+    return open(title, top, [card('dots', el('span', { class: 'mark plain' }, '품목 이름으로 찾음'), el('h1', {}, `${name} 리콜 기록은 ${n.toLocaleString()}건이에요`), el('p', {}, 'AI가 추천한 이름과 최근 리콜된 모델을 한 화면에 모아 두었어요.'), el('a', { class: 'btn gap', href: `${root}p/${key}/${flat}` }, `${name} 추천과 리콜 보기`)), steps('살 물건이 정해졌다면 모델명으로 찾아보세요', ...HOWTO.slice(1))], [tries(), from]);
+  }
+  if (!hit && isCar(q)) return open(title, top, [card('dots', el('span', { class: 'mark plain' }, '자동차 리콜은 여기에 없음'), el('h1', {}, '자동차 리콜은 자동차리콜센터에서 찾아요'), el('p', {}, scope), away('https://www.car.go.kr/', '자동차리콜센터 열기')), group('이름이 같은 다른 제품의 기록', m.name)], [tries(), byTopic(), from]);
   if (hit) return open(title, top, [found(q, m.exact), el('p', { class: 'tip' }, '특정 모델과 제조 시기의 기록이고, 브랜드 전체를 평가한 것이 아니에요.'), group('모델명이 같은 다른 기록', m.exact.slice(1))],
     [steps('거래 전에 이렇게 확인해 보세요', `스티커의 모델명이 끝자리까지 ${q.toUpperCase()}인지 봐요`, '제조 시기가 보이게 사진을 받아요', '리콜 조치를 받았는지 판매자에게 물어봐요'), note(q, hit), group('앞부분이 같은 모델의 기록', m.near), aiNext(m.exact), from]);
   if (m.near.length) return open(title, top, [lead('비슷한 모델의 기록 있음', '끝자리까지 같은지 확인하세요', `넣으신 '${q}' 모델과 앞부분이 같은 리콜 기록을 ${m.near.length}건 찾았어요. 스티커의 모델명과 끝자리까지 맞춰 보세요.`), group('앞부분이 같은 모델의 기록', m.near)], [note(q), aiNext(m.near), from]);
   if (m.name.length) return open(title, top, [lead(`이름이 같은 기록 ${m.name.length}건`, '살 물건의 모델명도 확인하세요', `'${q}' 이름이 적힌 리콜 기록이에요. 살 물건도 대상인지 알려면 모델명이 필요해요.`), group('이름이 같은 기록', m.name)], [note(q), aiNext(m.name), from]);
-  return open(title, top, [lead('일치하는 기록 없음', '기록이 없다고 안전하다는 뜻은 아니에요', `'${q}' 모델의 리콜 기록을 찾지 못했어요. 글자나 숫자가 하나라도 다르면 못 찾을 수 있어요.`), steps(...HOWTO)], [note(q), byTopic(), from]);
+  return open(title, top, [lead('일치하는 기록 없음', '기록이 없다고 안전하다는 뜻은 아니에요', `'${q}' 모델의 리콜 기록을 찾지 못했어요. 글자나 숫자가 하나라도 다르면 못 찾을 수 있어요.`, scope), tries()], [note(q), steps(...HOWTO), byTopic(), from]);
 }
 
 function show(q) {
@@ -163,7 +174,7 @@ function wire(f, input, err) {
   });
   input.addEventListener('input', () => { err.textContent = ''; input.removeAttribute('aria-invalid'); });
 }
-if (form) { wire(form, $('#model'), $('#err')); $('#ask').addEventListener('click', () => go('')); }
+if (form) { document.querySelectorAll('#tries button').forEach(b => b.addEventListener('click', () => go(b.dataset.q))); wire(form, $('#model'), $('#err')); $('#ask').addEventListener('click', () => go('')); }
 const fromUrl = () => { const h = location.hash; return h === '#ask' ? '' : h === '#last' ? last.get() || '#none' : h.startsWith('#q=') ? new URLSearchParams(h.slice(1)).get('q') : null; };
 function sync() {
   const q = fromUrl(), was = page.hidden;

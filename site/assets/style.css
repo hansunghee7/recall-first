@@ -46,6 +46,9 @@ input{display:block;width:100%;height:50px;border:1.5px solid var(--g3);border-r
 input::placeholder{color:#6b7071;font-weight:400}input[aria-invalid=true]{border-color:var(--red)}
 .err{color:var(--red);font-weight:500;font-size:14px}.err:not(:empty){padding-top:6px}
 #plate{padding-bottom:8px}#plate input{margin-top:10px}#plate .btn{margin-top:10px}#plate .text{display:flex;margin:6px auto 0}
+.tries{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.tries button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--key);border-radius:22px;background:var(--card);color:var(--key);font:500 15px/1.3 inherit;font-family:inherit;cursor:pointer}.tries button:hover{background:var(--soft)}
+.btn.gap{margin-top:12px}
+#tries{margin-top:6px;padding:12px 0 10px;border-top:1px solid var(--line)}
 .again{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-bottom:var(--gap)}.again .btn{width:auto;min-height:50px;font-size:15px}.again .err{grid-column:1/-1}.card .again{margin:14px 0 0}
 
 /* 첫 화면 숫자판 */

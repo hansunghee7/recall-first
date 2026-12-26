@@ -84,7 +84,7 @@ def rank_data(gen, by):
 # ── 화면 글과 조각 ──
 APP = "리콜있나"
 # 물음표가 든 꼬리표. 아이콘(site/assets/icon.svg)과 같은 모양이다.
-LOGO = '<svg viewBox="3 14 94 72" aria-hidden="true"><g transform="rotate(-8 50 50)"><path fill="#0f6e56" d="M87 21H36Q33 21 31 23.2L7 47.5Q4.7 50 7 52.5L31 76.8Q33 79 36 79H87Q94 79 94 72V28Q94 21 87 21Z"/><circle fill="#fbfbf9" cx="24" cy="50" r="5"/><path fill="none" stroke="#fbfbf9" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round" d="M51 40a10.5 10 0 1 1 15.5 8.6q-5.5 3.2 -5.5 8.4"/><circle fill="#fbfbf9" cx="61" cy="68.5" r="5.2"/></g></svg>'
+LOGO = '<svg viewBox="3 14 94 72" aria-hidden="true"><g transform="rotate(-8 50 50)"><path fill="#0f6e56" d="M13 21H64Q67 21 69 23.2L93 47.5Q95.3 50 93 52.5L69 76.8Q67 79 64 79H13Q6 79 6 72V28Q6 21 13 21Z"/><circle fill="#fbfbf9" cx="77" cy="50" r="5"/><g transform="translate(36 50) scale(0.88) translate(-38.5 -49.7)"><path fill="none" stroke="#fbfbf9" stroke-width="8.6" stroke-linecap="round" stroke-linejoin="round" d="M27 40a10.5 10 0 1 1 15.5 8.6q-5.5 3.2 -5.5 8.4"/><circle fill="#fbfbf9" cx="37" cy="68.5" r="5.2"/></g></g></svg>'
 KIND = {"명령에따른리콜": "정부가 명령한 리콜", "권고에따른리콜": "정부가 권고한 리콜", "자발적리콜": "업체가 스스로 한 리콜"}
 day = lambda d: d.replace("-", ".")
 FLAT = "index.html" if os.environ.get("FLAT") else ""  # 폴더 주소를 못 여는 곳에 올릴 때만 파일 이름까지 적는다
